@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aduk Bingo - Master Admin</title>
+    <style>
+        :root {
+            --tg-blue: #0088cc;
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --admin-dark: #121212;
+            --glass: rgba(255, 255, 255, 0.98);
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --warning: #f1c40f;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: var(--primary-gradient); min-height: 100vh; padding: 10px; }
+        body.admin-mode { background: var(--admin-dark); }
+
+        .container { 
+            background: var(--glass); 
+            max-width: 600px; 
+            margin: 10px auto; 
+            border-radius: 20px; 
+            padding: 20px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3); 
+        }
+
+        /* Broadcast Alert Styling */
+        .broadcast-banner {
+            background: var(--warning);
+            color: #000;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-weight: bold;
+            text-align: center;
+            border-left: 5px solid #000;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .stat-card { background: #f8f9fa; padding: 15px; border-radius: 12px; text-align: center; border-bottom: 3px solid var(--tg-blue); }
+        
+        .search-box, .broadcast-input { width: 100%; padding: 12px 15px; margin-bottom: 10px; border: 2px solid #eee; border-radius: 12px; outline: none; }
+        input[type="text"], input[type="password"] { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 8px; }
+
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; margin-bottom: 10px; transition: 0.2s; }
+        .btn-admin { background: #333; }
+        .btn-broadcast { background: var(--tg-blue); }
+        .btn-danger { background: var(--danger); }
+        .btn:active { transform: scale(0.98); }
+        
+        .table-wrap { overflow-x: auto; background: #fff; border-radius: 12px; border: 1px solid #eee; max-height: 300px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { position: sticky; top: 0; background: #f8f9fa; padding: 12px; text-align: left; z-index: 10; }
+        td { padding: 12px 10px; border-bottom: 1px solid #f0f0f0; }
+
+        .badge { padding: 4px 8px; border-radius: 5px; color: white; font-size: 11px; border: none; cursor: pointer; }
+        .bg-success { background: var(--success); }
+        .bg-info { background: var(--tg-blue); }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="broadcast-display" class="hidden">
+        <div class="broadcast-banner">
+            📢 <span id="broadcast-text"></span>
+        </div>
+    </div>
+
+    <div id="auth-view">
+        <h2 style="text-align:center">Aduk Bingo</h2>
+        <div id="tg-widget-container" style="display:flex; justify-content:center; margin:20px 0;">
+            <script async src="https://telegram.org/js/telegram-widget.js?22" 
+                data-telegram-login="YOUR_BOT_USERNAME" 
+                data-size="large" 
+                data-onauth="onTelegramAuth(user)" 
+                data-request-access="write"></script>
+        </div>
+        <input type="text" id="adm-user" placeholder="Username">
+        <input type="password" id="adm-pass" placeholder="Password">
+        <button class="btn btn-admin" onclick="checkAdmin()">Enter Dashboard</button>
+    </div>
+
+    <div id="admin-view" class="hidden">
+        <h2 style="margin-bottom:20px;">Master Panel</h2>
+        
+        <div style="background: #fff; padding: 15px; border-radius: 12px; border: 1px solid #eee; margin-bottom: 20px;">
+            <h3 style="font-size: 14px; margin-bottom: 10px;">📢 Send Global Broadcast</h3>
+            <input type="text" id="new-broadcast" class="broadcast-input" placeholder="Enter message for all users...">
+            <div style="display: flex; gap: 5px;">
+                <button class="btn btn-broadcast" onclick="setBroadcast()">Update Message</button>
+                <button class="btn btn-danger" onclick="clearBroadcast()">Clear</button>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card"><h4>Users</h4><p id="stat-users">0</p></div>
+            <div class="stat-card"><h4>Bank</h4><p id="stat-bank">$0</p></div>
+        </div>
+
+        <input type="text" class="search-box" id="userSearch" placeholder="Search Users..." onkeyup="render()">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>User</th><th>Balance</th><th>Action</th></tr></thead>
+                <tbody id="user-list"></tbody>
+            </table>
+        </div>
+
+        <button class="btn btn-danger" style="margin-top:30px;" onclick="location.reload()">Secure Logout</button>
+    </div>
+</div>
+
+<script>
+    const ADMIN_CREDS = { user: "Addis@2662", pass: "new18782126" };
+    
+    // Load state from local storage
+    let state = JSON.parse(localStorage.getItem('aduk_bingo_v6')) || { 
+        users: [], 
+        history: [], 
+        currentBroadcast: "" 
+    };
+
+    function onTelegramAuth(user) {
+        const exists = state.users.find(u => u.id === user.id);
+        if (!exists) {
+            state.users.push({ id: user.id, name: user.first_name, username: user.username || "Guest", balance: 0 });
+            save();
+        }
+        alert("Welcome " + user.first_name);
+        render(); // Show broadcast after login
+    }
+
+    function checkAdmin() {
+        if (document.getElementById('adm-user').value === ADMIN_CREDS.user && 
+            document.getElementById('adm-pass').value === ADMIN_CREDS.pass) {
+            document.getElementById('auth-view').classList.add('hidden');
+            document.getElementById('admin-view').classList.remove('hidden');
+            document.getElementById('broadcast-display').classList.add('hidden'); // Admin doesn't need to see the banner
+            document.body.classList.add('admin-mode');
+            render();
+        } else { alert("Access Denied"); }
+    }
+
+    // BROADCAST LOGIC
+    function setBroadcast() {
+        const msg = document.getElementById('new-broadcast').value;
+        if(msg.trim() !== "") {
+            state.currentBroadcast = msg;
+            save();
+            alert("Broadcast Updated!");
+        }
+    }
+
+    function clearBroadcast() {
+        state.currentBroadcast = "";
+        document.getElementById('new-broadcast').value = "";
+        save();
+    }
+
+    function save() {
+        localStorage.setItem('aduk_bingo_v6', JSON.stringify(state));
+        render();
+    }
+
+    function editBalance(id) {
+        const user = state.users.find(u => u.id === id);
+        const input = prompt(`Update balance for ${user.name}:`, user.balance);
+        if (input !== null && !isNaN(parseFloat(input))) {
+            user.balance = parseFloat(input);
+            save();
+        }
+    }
+
+    function render() {
+        // Broadcast Display logic
+        const bDisplay = document.getElementById('broadcast-display');
+        const bText = document.getElementById('broadcast-text');
+        
+        if (state.currentBroadcast && !document.body.classList.contains('admin-mode')) {
+            bDisplay.classList.remove('hidden');
